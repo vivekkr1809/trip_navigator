@@ -37,13 +37,19 @@ data class ItineraryDay(
      * Pairs of stop indexes that need a drive: consecutive navigable stops, skipping the flight
      * itself and stops at the same place (arriving at and departing from one airport).
      */
-    fun drivingLegs(): List<Pair<Int, Int>> {
-        val nav = stops.indices.filter { stops[it].navigable }
+    fun drivingLegs(): List<Pair<Int, Int>> = Legs.drivingPairs(stops, { it.kind }, { it.query })
+}
+
+object Legs {
+    /**
+     * Indexes of consecutive navigable items that need a drive between them. Skips notes (no query),
+     * the flight itself (departure → arrival) and two stops at the same place.
+     */
+    fun <T> drivingPairs(items: List<T>, kind: (T) -> StopKind, query: (T) -> String?): List<Pair<Int, Int>> {
+        val nav = items.indices.filter { query(items[it]) != null }
         return nav.zipWithNext().filter { (a, b) ->
-            val from = stops[a]
-            val to = stops[b]
-            !(from.kind == StopKind.FLIGHT_DEPARTURE && to.kind == StopKind.FLIGHT_ARRIVAL) &&
-                !from.query.equals(to.query, ignoreCase = true)
+            !(kind(items[a]) == StopKind.FLIGHT_DEPARTURE && kind(items[b]) == StopKind.FLIGHT_ARRIVAL) &&
+                !query(items[a]).equals(query(items[b]), ignoreCase = true)
         }
     }
 }
