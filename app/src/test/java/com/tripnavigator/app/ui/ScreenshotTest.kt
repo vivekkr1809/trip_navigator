@@ -74,7 +74,8 @@ class ScreenshotTest {
         tripId = container.repository.saveTrip(TripParser(ParserOptions(defaultYear = 2026)).parse(text), text, "trip-template.md")
         WorkManager.getInstance(app).cancelAllWork()
 
-        if (System.getProperty("liveTests") == "true") enrichFromWikipedia() else fakeEnrichment()
+        val live = System.getProperty("liveTests") == "true" && enrichFromWikipedia()
+        if (!live) fakeEnrichment()
         fakeLegs()
         val budget = ApiBudget(container.db.usage(), { 4000 })
         repeat(41) { budget.tryAcquire(ApiSku.PLACES_TEXT_SEARCH) }
@@ -84,12 +85,13 @@ class ScreenshotTest {
         )
     }
 
-    private suspend fun enrichFromWikipedia() {
+    /** Returns false when Wikipedia rate-limited us, so placeholders are used instead. */
+    private suspend fun enrichFromWikipedia(): Boolean {
         val http = container.http
-        Enricher(
+        return Enricher(
             container.db, PlacesClient(http, null), RoutesClient(http, null), WikiClient(http), http,
             container.photoStore, container.budget, settings = { AppSettings("", false, 4000, true) },
-        ).enrich(tripId, force = false)
+        ).enrich(tripId, force = false).let { !it.wikiThrottled && it.photos > 0 }
     }
 
     private suspend fun fakeEnrichment() {

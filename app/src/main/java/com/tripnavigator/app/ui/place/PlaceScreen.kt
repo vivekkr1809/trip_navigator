@@ -2,7 +2,10 @@ package com.tripnavigator.app.ui.place
 
 import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -160,9 +163,11 @@ private fun PhotoPager(photos: List<PhotoEntity>) {
                 Text(
                     "${page + 1}/${photos.size}  ${if (credit.isNotBlank()) "Photo: $credit" else "Wikimedia Commons"}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    color = Color.White,
                     modifier = Modifier.align(Alignment.BottomStart)
                         .padding(8.dp)
+                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                         .clickable(enabled = photo.pageUrl != null) { photo.pageUrl?.let { context.openUri(Uri.parse(it)) } },
                 )
             }

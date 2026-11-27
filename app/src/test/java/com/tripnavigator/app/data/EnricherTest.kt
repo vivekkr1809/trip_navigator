@@ -45,6 +45,7 @@ class EnricherTest {
     private val placesCalls = AtomicInteger()
     private val routesCalls = AtomicInteger()
     private var placesStatus = 200
+    private var wikiStatus = 200
     private var settings = AppSettings(apiKey = "test-key", keyFromSettings = true, monthlyLimit = 4000, dayFirst = true)
     private var tripId = 0L
 
@@ -87,7 +88,7 @@ class EnricherTest {
         assertEquals(result.legsTotal, result.legsOk)
         assertTrue(result.legsTotal > 10)
         assertTrue(result.photos > 0)
-        assertEquals(com.tripnavigator.app.data.db.EnrichStatus.DONE, result.status)
+        assertEquals(result.toString(), com.tripnavigator.app.data.db.EnrichStatus.DONE, result.status)
         // One Text Search per distinct place, one Compute Routes per distinct leg.
         assertEquals(result.placesTotal, placesCalls.get())
         assertEquals(result.legsTotal, routesCalls.get())
@@ -129,6 +130,16 @@ class EnricherTest {
         assertEquals(0, result.legsOk)
     }
 
+    @Test fun wikipediaRateLimitIsReportedAndRetriedLater() = runTest {
+        wikiStatus = 429
+        val result = enricher().enrich(tripId, force = false)
+        assertTrue(result.wikiThrottled)
+        assertTrue(result.message().contains("Wikipedia"))
+        // Lookups stay pending so the next refresh tries again; Google data is unaffected.
+        assertEquals(LookupStatus.PENDING.name, db.places().get("belém tower|lisbon")!!.wikiStatus)
+        assertEquals(result.placesTotal, result.placesLocated)
+    }
+
     @Test fun aRefusedKeyStopsFurtherGoogleCalls() = runTest {
         placesStatus = 403
         val result = enricher().enrich(tripId, force = false)
@@ -142,6 +153,9 @@ class EnricherTest {
         override fun dispatch(request: RecordedRequest): MockResponse {
             val url = request.url
             val path = url.encodedPath
+            if (wikiStatus != 200 && (path == "/w/api.php" || path.startsWith("/api/rest_v1"))) {
+                return MockResponse.Builder().code(wikiStatus).body("You are making too many requests").build()
+            }
             return when {
                 path == "/v1/places:searchText" -> {
                     placesCalls.incrementAndGet()
@@ -159,9 +173,10 @@ class EnricherTest {
                     json("""{"routes":[{"distanceMeters":12345,"duration":"1260s"}]}""")
                 }
                 path == "/w/api.php" && url.queryParameter("list") == "geosearch" -> json("""{"query":{"geosearch":[]}}""")
+                path == "/w/api.php" && url.queryParameter("generator") == "geosearch" -> json("""{"query":{"pages":[]}}""")
                 path == "/w/api.php" && url.queryParameter("generator") == "search" -> {
                     val title = url.queryParameter("gsrsearch")!!.substringBefore(",")
-                    json("""{"query":{"pages":[{"title":"$title","index":1,"coordinates":[{"lat":38.69,"lon":-9.21}]}]}}""")
+                    json("""{"query":{"pages":[{"title":"$title","index":1}]}}""")
                 }
                 path == "/w/api.php" && url.queryParameter("prop") == "extracts" -> json(
                     """{"query":{"pages":[{"title":"x","extract":"A short intro. It was built between 1514 and 1519 """ +
@@ -185,7 +200,10 @@ class EnricherTest {
                     )
                 }
                 path.startsWith("/img/") -> MockResponse.Builder().body(Buffer().write(ByteArray(2048) { it.toByte() })).build()
-                else -> MockResponse.Builder().code(404).build()
+                else -> {
+                    println("UNMATCHED ${request.method} $url")
+                    MockResponse.Builder().code(404).build()
+                }
             }
         }
 

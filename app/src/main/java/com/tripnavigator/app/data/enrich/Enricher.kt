@@ -43,11 +43,14 @@ data class EnrichResult(
     val budgetReached: Boolean,
     val googleError: String?,
     val networkErrors: Int,
+    /** Wikipedia asked us to slow down (HTTP 429); remaining facts and photos wait for the next refresh. */
+    val wikiThrottled: Boolean = false,
 ) {
     val status: EnrichStatus
         get() = when {
             networkErrors > 0 && placesLocated == 0 -> EnrichStatus.FAILED
-            placesLocated == placesTotal && legsOk == legsTotal && networkErrors == 0 && googleError == null -> EnrichStatus.DONE
+            placesLocated == placesTotal && legsOk == legsTotal && networkErrors == 0 && googleError == null &&
+                !wikiThrottled -> EnrichStatus.DONE
             else -> EnrichStatus.PARTIAL
         }
 
@@ -60,6 +63,7 @@ data class EnrichResult(
             keyMissing -> append("\nAdd a Google Maps API key in Settings to get exact locations and drive times.")
         }
         if (budgetReached) append("\nThis month's Google call limit was reached. You can raise it in Settings.")
+        if (wikiThrottled) append("\nWikipedia is busy, so some photos and facts will be fetched on the next refresh.")
         if (networkErrors > 0) append("\nSome lookups failed (no connection?). Tap Refresh to try again.")
     }
 }
@@ -87,6 +91,7 @@ class Enricher(
         var budgetReached = false
         var googleError: String? = null
         var networkErrors = 0
+        var wikiThrottled = false
     }
 
     suspend fun enrich(tripId: Long, force: Boolean, onProgress: suspend (EnrichProgress) -> Unit = {}): EnrichResult {
@@ -134,6 +139,7 @@ class Enricher(
             placesTotal = ordered.size, placesLocated = located, placesWithInfo = withInfo, photos = photos,
             legsTotal = legPairs.size, legsOk = legsOk, keyMissing = run.keyMissing,
             budgetReached = run.budgetReached, googleError = run.googleError, networkErrors = run.networkErrors,
+            wikiThrottled = run.wikiThrottled,
         )
     }
 
@@ -194,7 +200,7 @@ class Enricher(
     private suspend fun lookUpOnWikipedia(run: Run, place: PlaceEntity, stop: StopEntity): PlaceEntity {
         val status = LookupStatus.valueOf(place.wikiStatus)
         val wanted = run.force || status == LookupStatus.PENDING || status == LookupStatus.ERROR
-        if (!wanted) return place
+        if (!wanted || run.wikiThrottled) return place
         budget.tryAcquire(ApiSku.WIKIPEDIA)
 
         return try {
@@ -238,6 +244,15 @@ class Enricher(
             updated
         } catch (e: CancellationException) {
             throw e
+        } catch (e: ApiException) {
+            if (e.code == 429 || e.code == 403) {
+                // Rate limited: stop asking Wikipedia for this run and leave the place pending.
+                run.wikiThrottled = true
+                place
+            } else {
+                run.networkErrors++
+                place.copy(wikiStatus = LookupStatus.ERROR.name, lastError = e.message).also { placeDao.update(it) }
+            }
         } catch (e: IOException) {
             run.networkErrors++
             place.copy(wikiStatus = LookupStatus.ERROR.name, lastError = e.message).also { placeDao.update(it) }

@@ -191,8 +191,11 @@ private fun DayPreview(day: ItineraryDay) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(
-                listOfNotNull(day.number?.let { "Day $it" } ?: "Travel day", day.date?.format(dayFormat), day.title.ifBlank { null })
-                    .joinToString(" · "),
+                listOfNotNull(
+                    day.number?.let { "Day $it" } ?: "Travel day",
+                    day.date?.format(dayFormat),
+                    day.title.takeIf { it.isNotBlank() && day.number != null },
+                ).joinToString(" · "),
                 style = MaterialTheme.typography.titleMedium,
             )
             Spacer(Modifier.height(6.dp))

@@ -24,6 +24,12 @@ is saved on the phone, so the trip works offline and without location access.
 - **Warns about tight gaps.** If the drive between two stops is longer than the time between
   them, the leg is flagged.
 
+| Trip | Day | Place | Import review |
+|---|---|---|---|
+| ![Trip](docs/screenshots/2-trip.png) | ![Day](docs/screenshots/3-day1.png) | ![Place](docs/screenshots/5-place.png) | ![Review](docs/screenshots/6-review.png) |
+
+These screenshots come from the Robolectric screenshot test, so the photos are generated placeholders.
+
 ## Writing a plan
 
 Use the templates in [`docs/templates`](docs/templates). In the app, tap **Get a template** to

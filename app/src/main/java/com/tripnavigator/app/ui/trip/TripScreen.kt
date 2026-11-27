@@ -200,8 +200,12 @@ private fun DayCard(detail: TripDetail, day: DayDetail, onClick: () -> Unit) {
             }
             Column(Modifier.weight(1f)) {
                 Text(Format.dayTitle(day.day), style = MaterialTheme.typography.titleMedium)
-                if (day.day.title.isNotBlank()) Text(day.day.title, style = MaterialTheme.typography.bodyMedium)
+                if (day.day.title.isNotBlank() && day.day.title != Format.dayLabel(day.day)) {
+                    Text(day.day.title, style = MaterialTheme.typography.bodyMedium)
+                }
+                val flights = stops.count { it.kind == StopKind.FLIGHT_DEPARTURE.name }
                 val summary = buildList {
+                    if (flights > 0) add(stops.filter { it.kind == StopKind.FLIGHT_DEPARTURE.name }.joinToString(", ") { it.detail ?: it.label })
                     if (places > 0) add("$places stops")
                     if (driveSeconds > 0) add("${Format.duration(driveSeconds)} driving")
                 }.joinToString(" · ")

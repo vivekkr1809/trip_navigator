@@ -155,11 +155,12 @@ private fun NoteRow(stop: StopEntity) {
 private fun StopCard(stop: StopEntity, place: PlaceEntity?, photo: String?, onOpen: () -> Unit) {
     val context = LocalContext.current
     Row(Modifier.fillMaxWidth()) {
-        Text(
-            Format.timeRange(stop) ?: "",
-            Modifier.width(56.dp).padding(top = 12.dp),
-            style = MaterialTheme.typography.labelLarge,
-        )
+        Column(Modifier.width(56.dp).padding(top = 12.dp)) {
+            Text(stop.time ?: "", style = MaterialTheme.typography.labelLarge)
+            stop.endTime?.let {
+                Text("–$it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Card(Modifier.weight(1f).clickable(onClick = onOpen)) {
             if (photo != null) {
                 AsyncImage(
